@@ -15,14 +15,20 @@ and the build applies them to the release named in `upstream.env`:
 | `convert/files/` | Files added to the portal: the stylesheet, the OpenPrintHQ frame (mark, card, footer), and the "no access" page. |
 | `Dockerfile` | Fetches both releases, checks their commits, runs the conversion, builds the portal and Authelia's binary from the same source, and puts the binary into the official image of that release. |
 | `tests/` | The conversion's tests, a check of what this repository may contain, and `screens.sh`, which renders every page of a built image at 1920 x 1080 and 1280 x 860 and checks it. |
+| `.github/workflows/checks.yml` | On every pull request and push to `main`: the repository check, the pinned releases fetched, and the conversion tests. Images are not built here. |
 | `.github/workflows/upstream-watch.yml` | Checks daily for a new Authelia release and opens a pull request moving `upstream.env` to it, saying whether the conversion still applies. |
 
 ## Keeping up with Authelia
 
 1. A new release appears; the watch opens a pull request `Authelia vX.Y.Z`.
 2. If it says the conversion failed, fix the named step in `convert/convert.py` on that branch.
-3. Build the image for amd64 and arm64, run `tests/screens.sh <image> <folder>` and look at the pages, then merge.
-   OpenPrintHQ's installer then pins the new image by digest.
+3. Build the image for amd64 and arm64 (`build/release.sh auth-portal <branch>` in openprinthq-deploy), run
+   `tests/screens.sh <image> <folder>` and look at the pages, then merge. OpenPrintHQ's installer then pins the new
+   image by digest.
+
+The image is `ghcr.io/norjms/openprinthq-auth-portal`, tagged `sha-<commit>`, the Authelia version without its `v`
+and `latest`. The installer pins `openprinthq-auth-portal:4.39.28` (Authelia v4.39.28), the version
+hub.artisanprints.us runs.
 
 Only published releases are taken; pre-releases, drafts, branches and nightly builds never are.
 
