@@ -74,6 +74,7 @@ class Convert(unittest.TestCase):
         again = (web / "views/ConsentPortal/OpenIDConnect/DecisionFormView.tsx").read_text()
         self.assertIn('if (r.require_login) setStep("authenticate");', again)
         self.assertNotIn("handleCancel", again)
+        self.assertIn("redirector(back);", (web / "views/LoginPortal/LoginPortal.tsx").read_text())
         # With a reset address the link opens it in this tab; the owner line is only what shows without one.
         self.assertIn("window.location.assign(props.resetPasswordCustomURL);", form)
         self.assertNotIn("window.open(", form)

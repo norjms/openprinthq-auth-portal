@@ -22,6 +22,8 @@ every release:
    The password again. Before something sensitive the hub asks for the password once more (max_age=1). Authelia
    shows its consent page first, whose Accept leads to the password; here the page asks for the password at once,
    without the list of what OpenPrintHQ may know about a person, and Cancel goes back to the app.
+   Several tabs. When someone signs in in one tab, the others that wait here go back to the page they were on
+   (hooks/AhiBack.ts); Authelia would tell in each that they are signed in.
 4. No access. A page at /denied, where the proxy sends someone signed in whom Authelia refused (403).
 5. When a session ends. OpenPrintHQ is one app with one sign-in, and this decides for all of it:
    - session.inactivity, session.expiration and session.remember_me hold wherever the session is read. Authelia
@@ -91,7 +93,8 @@ REPLACED = {
 
 # Files added; none may exist upstream.
 ADDED = ("ahi/ahi.css", "components/AhiFrame.tsx", "components/AhiFooter.tsx", "components/AhiMark.tsx",
-         "hooks/AhiInstall.ts", "views/Denied/DeniedView.tsx")
+         "hooks/AhiBack.ts", "hooks/AhiInstall.ts",
+         "views/Denied/DeniedView.tsx")
 
 # Files added to the server (step 5); none may exist upstream.
 SERVER = ("internal/session/openprinthq.go", "internal/session/openprinthq_test.go",
@@ -316,6 +319,20 @@ def password_again(root: Path) -> None:
     edit(root, rel, '{translate("Submit", { ns: "settings" })}', '{translate("Sign in", { ns: "portal" })}')
 
 
+def back_to_the_page(root: Path) -> None:
+    rel = f"{SRC}/views/LoginPortal/LoginPortal.tsx"
+    edit(root, rel, 'import { useConfiguration } from "@hooks/Configuration";\n',
+         'import { wayBack } from "@hooks/AhiBack";\nimport { useConfiguration } from "@hooks/Configuration";\n')
+    edit(root, rel, "            if (configuration.available_methods.size === 0) {\n"
+         "                navigate(AuthenticatedRoute, false);\n",
+         "            const back = configuration.available_methods.size === 0 ? wayBack(state!.default_redirection_url) : null;\n"
+         "            if (back) {\n                redirector(back);\n"
+         "            } else if (configuration.available_methods.size === 0) {\n"
+         "                navigate(AuthenticatedRoute, false);\n")
+    edit(root, rel, "    }, [state, userInfo, configuration, navigate, localStorageMethod]);",
+         "    }, [state, userInfo, configuration, navigate, localStorageMethod, redirector]);")
+
+
 def denied_page(root: Path) -> None:
     rel = f"{SRC}/App.tsx"
     edit(root, rel, 'const RevokeResetPasswordTokenView = lazy(() => import("@views/Revoke/RevokeResetPasswordTokenView"));',
@@ -390,6 +407,7 @@ def convert(root: Path, ui: Path) -> None:
     look(root, ui)
     sign_in_form(root)
     password_again(root)
+    back_to_the_page(root)
     denied_page(root)
     one_session(root)
     words(root)
