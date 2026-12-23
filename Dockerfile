@@ -63,6 +63,8 @@ ENV GOTOOLCHAIN=auto CGO_ENABLED=1 \
 COPY --from=web /src /src
 WORKDIR /src
 RUN go mod download
+# When a session ends is OpenPrintHQ's (convert.py, step 5): its own tests, and Authelia's own for the session.
+RUN go test ./internal/session/ && go vet ./internal/handlers/
 RUN x=github.com/authelia/authelia/v4/internal/utils \
  && go build -buildmode=pie -trimpath -o /authelia \
       -ldflags "-linkmode=external -s -w -X '$x.BuildTag=$AUTHELIA_VERSION' -X '$x.BuildCommit=$AUTHELIA_COMMIT' -X '$x.BuildBranch=master' -X '$x.BuildState=tagged clean' -X '$x.BuildExtra=openprinthq'" \

@@ -3,8 +3,9 @@
 
     python3 convert/convert.py <Authelia source tree> <openprinthq-ui tree, with its dependencies installed>
 
-Only the web portal (web/) changes. Authelia's server, its API and its configuration are untouched, so the
-image behaves exactly as the release it is built from. The same steps run for every release:
+The web portal (web/) changes, and one thing in the server: when a session ends (step 5). Everything else in
+Authelia's server, its API and its configuration are as in the release it is built from. The same steps run for
+every release:
 
 1. Look. The values come from the pinned openprinthq-ui release (dist/theme.css) and its bundled fonts
    (Manrope, Sora and JetBrains Mono, all under the SIL Open Font License), copied into web/src/ahi/. Every one
@@ -19,6 +20,15 @@ image behaves exactly as the release it is built from. The same steps run for ev
    password?", and opens the address in the same tab (OpenPrintHQ's hub page, /account/password, links back to
    the sign-in).
 4. No access. A page at /denied, where the proxy sends someone signed in whom Authelia refused (403).
+5. When a session ends. OpenPrintHQ is one app with one sign-in, and this decides for all of it:
+   - session.inactivity, session.expiration and session.remember_me hold wherever the session is read. Authelia
+     checks the idle time only in forward auth, so its OpenID Connect sign-in still let in a person whose session
+     had been idle too long; and it renews the expiration on use, so a busy session never ended.
+   - Only a person counts as activity: a page they open, or a request marked X-OpenPrintHQ-Activity: 1, which
+     OpenPrintHQ's pages send when someone moves, types or clicks. Requests a page makes by itself don't.
+   - Forward auth's answer says when the person last typed their password and when the session ends
+     (Remote-Session-Since, -Idle and -Ends, in Unix time), so an app can ask for the password again before
+     something sensitive and can sign its pages out on time.
 
 Every exact edit names text that must appear a set number of times, and every selector the stylesheet reaches
 into upstream markup with is checked to still exist (HOOKS). When a release changes any of it, the script stops
@@ -79,6 +89,10 @@ REPLACED = {
 # Files added; none may exist upstream.
 ADDED = ("ahi/ahi.css", "components/AhiFrame.tsx", "components/AhiFooter.tsx", "components/AhiMark.tsx",
          "hooks/AhiInstall.ts", "views/Denied/DeniedView.tsx")
+
+# Files added to the server (step 5); none may exist upstream.
+SERVER = ("internal/session/openprinthq.go", "internal/session/openprinthq_test.go",
+          "internal/handlers/openprinthq.go")
 
 # Upstream markup the stylesheet and the added files rely on. Each must still be there.
 HOOKS = {
@@ -289,6 +303,37 @@ def denied_page(root: Path) -> None:
          '<Route path={LogoutRoute} element={<SignOut />} />\n<Route path="/denied" element={<DeniedView />} />')
 
 
+def one_session(root: Path) -> None:
+    for rel in SERVER:
+        target = root / rel
+        if target.exists():
+            fail(f"{rel}: exists upstream; this release has a file of the same name")
+        shutil.copy(FILES / rel, target)
+    # A session that is over is nobody's, wherever it is read.
+    edit(root, "internal/session/session.go",
+         "\tif err = json.Unmarshal(userSessionJSON, &userSession); err != nil {\n"
+         "\t\treturn p.NewDefaultUserSession(), err\n\t}\n\n\treturn userSession, nil\n}\n",
+         "\tif err = json.Unmarshal(userSessionJSON, &userSession); err != nil {\n"
+         "\t\treturn p.NewDefaultUserSession(), err\n\t}\n\n"
+         "\tif userSession.Ended(p.Config, time.Now()) {\n"
+         "\t\treturn p.NewDefaultUserSession(), p.sessionHolder.Destroy(ctx)\n\t}\n\n"
+         "\treturn userSession, nil\n}\n")
+    rel = "internal/handlers/handler_authz_authn.go"
+    edit(root, rel, "\tif !userSession.KeepMeLoggedIn {\n\t\tmodified = true\n",
+         "\tif !userSession.KeepMeLoggedIn && !isAnonymous && isUserActivity(ctx) {\n\t\tmodified = true\n")
+    edit(root, rel, "\t\tLevel: userSession.AuthenticationLevel(ctx.GetConfiguration().WebAuthn.EnablePasskey2FA),\n"
+         "\t\tType:  AuthnTypeCookie,\n\t}, nil\n",
+         "\t\tLevel:   userSession.AuthenticationLevel(ctx.GetConfiguration().WebAuthn.EnablePasskey2FA),\n"
+         "\t\tType:    AuthnTypeCookie,\n"
+         "\t\tSession: newSessionTimes(&userSession, manager.GetSessionConfig()),\n\t}, nil\n")
+    edit(root, "internal/handlers/handler_authz_types.go", "\tHeader HeaderAuthorization\n}\n",
+         "\tHeader HeaderAuthorization\n\n\tSession *SessionTimes\n}\n")
+    edit(root, "internal/handlers/handler_authz_common.go",
+         "\t\tctx.SetResponseHeaderValue(headerRemoteName, authn.Details.DisplayName)\n",
+         "\t\tctx.SetResponseHeaderValue(headerRemoteName, authn.Details.DisplayName)\n"
+         "\t\tsetSessionTimes(ctx, authn.Session)\n")
+
+
 def words(root: Path) -> None:
     for namespace, changes in WORDS.items():
         rel = f"internal/server/locales/en/{namespace}.json"
@@ -323,6 +368,7 @@ def convert(root: Path, ui: Path) -> None:
     look(root, ui)
     sign_in_form(root)
     denied_page(root)
+    one_session(root)
     words(root)
     check_copy(root)
 
