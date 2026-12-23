@@ -65,8 +65,9 @@ ENV GOTOOLCHAIN=auto CGO_ENABLED=1 \
 COPY --from=web /src /src
 WORKDIR /src
 # Libraries with known weaknesses that this Authelia release still names, at the first versions with the fixes. Drop a
-# line once an Authelia release asks for that version or a newer one.
-RUN go get golang.org/x/net@v0.65.0 github.com/klauspost/compress@v1.20.2 && go mod download
+# line once an Authelia release asks for that version or a newer one. Its go.mod also holds x/net at one version.
+RUN go mod edit -replace golang.org/x/net=golang.org/x/net@v0.65.0 \
+ && go get golang.org/x/net@v0.65.0 github.com/klauspost/compress@v1.20.2 && go mod download
 # When a session ends is OpenPrintHQ's (convert.py, step 5), and so are its tests. Authelia's own session tests make
 # signed in sessions with no time of signing in, which are over by these rules.
 RUN go test -run OpenPrintHQ -v ./internal/session/ && go vet ./internal/handlers/
