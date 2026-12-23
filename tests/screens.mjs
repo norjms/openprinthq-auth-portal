@@ -81,6 +81,28 @@ const PAGES = [
         },
     },
     {
+        // The hub asks for the password once more: at once, with nothing about allowing the app.
+        name: "password-again",
+        ready: "#password-textfield",
+        reach: async (page) => {
+            await signIn(page, "owner", `${AUTH}/`);
+            await page.waitForTimeout(3000);
+            const query = new URLSearchParams({
+                client_id: "shop",
+                code_challenge: pkce(),
+                code_challenge_method: "S256",
+                max_age: "1",
+                redirect_uri: `${HUB}/cb`,
+                response_type: "code",
+                scope: "openid profile email groups",
+                state: crypto.randomBytes(12).toString("hex"),
+            });
+            await page.goto(`${AUTH}/api/oidc/authorization?${query}`);
+            await page.locator("#password-textfield").waitFor();
+            check("password-again", !(await page.locator("#openid-consent-accept").count()), "asks to allow the app");
+        },
+    },
+    {
         name: "settings",
         ready: "#root > *",
         reach: async (page) => {

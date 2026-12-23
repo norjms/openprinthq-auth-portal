@@ -42,8 +42,9 @@ RUN npm install -g --no-audit --no-fund pnpm@12 \
  && pnpm install --frozen-lockfile --ignore-scripts
 # The added and changed files are put in the portal's own code style, then the portal is built, type-checked
 # and linted by its own build (a remaining problem fails it here).
-RUN pnpm exec eslint --fix src/components/Ahi*.tsx src/hooks/AhiInstall.ts src/views/Denied src/layouts \
-      src/App.tsx src/views/LoginPortal/FirstFactor/FirstFactorForm.tsx > /dev/null || true \
+RUN pnpm exec eslint --fix src/components/Ahi*.tsx src/hooks/Ahi*.ts src/views/Denied src/layouts \
+      src/App.tsx src/views/LoginPortal/FirstFactor/FirstFactorForm.tsx src/views/LoginPortal/LoginPortal.tsx \
+      src/views/ConsentPortal/OpenIDConnect/DecisionFormView.tsx > /dev/null || true \
  && pnpm build
 # The API's documentation pages, as Authelia's own build adds them (cmd/authelia-scripts): its api/ folder and
 # swagger-ui's files at the version that release names.
