@@ -306,8 +306,13 @@ def password_again(root: Path) -> None:
     edit(root, rel, "                    setResponse(r);\n                    setClaims(r.claims || []);\n",
          "                    setResponse(r);\n                    setClaims(r.claims || []);\n"
          '                    if (r.require_login) setStep("authenticate");\n')
-    # Cancel answers the app, which goes back to where the person was.
-    edit(root, rel, "                    handleCancel();\n", "                    await handleReject();\n")
+    # Cancel goes back to where the person was: Authelia takes no answer for the app before the password.
+    edit(root, rel, "                    handleCancel();\n",
+         "                    {\n                        const back = pageBefore(state.default_redirection_url);\n"
+         "                        if (back) redirect(back);\n                        else await handleReject();\n"
+         "                    }\n")
+    edit(root, rel, 'import { useFlow } from "@hooks/Flow";\n',
+         'import { pageBefore } from "@hooks/AhiBack";\nimport { useFlow } from "@hooks/Flow";\n')
     sub(root, rel, r"    const handleCancel = useCallback\(\(\) => \{.*?\n    \}, \[\]\);\n\n", "")
     edit(root, rel, 'tooltip={translate("Return to the consent request")}', 'tooltip={translate("Cancel", { ns: "portal" })}')
     edit(root, rel, 'subtitle={translate("Consent Request")}',

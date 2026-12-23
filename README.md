@@ -64,7 +64,7 @@ OpenPrintHQ is one app with one sign-in, and this decides for all of it, so five
   OpenPrintHQ's pages send when someone moves, types or clicks. What a page asks for by itself does not.
 - Before something sensitive the hub asks for the password once more (`max_age=1`). Authelia first shows its consent
   page; here the password is asked for at once, without the list of what the app may know, and Cancel goes back to the
-  app (`password_again`). Every client is OpenPrintHQ's own.
+  page before (`password_again`). Every client is OpenPrintHQ's own.
 - When someone signs in in one of several tabs, the others that wait on the sign-in page go back to the page they were
   on, or to the hub, instead of saying "Authenticated" (`back_to_the_page`), as long as this is served under the hub's
   own name.
