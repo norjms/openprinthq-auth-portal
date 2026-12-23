@@ -6,6 +6,8 @@
 # the same source with the converted portal embedded in it.
 
 ARG AUTHELIA_IMAGE
+FROM ${AUTHELIA_IMAGE} AS official
+
 # The portal stages (ui, convert, web) make files that do not depend on the CPU, so they run on the build machine
 # itself; under emulation the portal's Vite build can stall. The Go binary and the final image are per platform.
 
@@ -63,7 +65,10 @@ ENV GOTOOLCHAIN=auto CGO_ENABLED=1 \
     CGO_CPPFLAGS="-D_FORTIFY_SOURCE=2 -fstack-protector-strong" CGO_LDFLAGS="-Wl,-z,relro,-z,now"
 COPY --from=web /src /src
 WORKDIR /src
-RUN go mod download
+# Libraries with known weaknesses that this Authelia release still names, at the first versions with the fixes. Drop a
+# line once an Authelia release asks for that version or a newer one. Its go.mod also holds x/net at one version.
+RUN go mod edit -replace golang.org/x/net=golang.org/x/net@v0.65.0 \
+ && go get golang.org/x/net@v0.65.0 github.com/klauspost/compress@v1.20.2 && go mod tidy && go mod download
 # When a session ends is OpenPrintHQ's (convert.py, step 5), and so are its tests. Authelia's own session tests make
 # signed in sessions with no time of signing in, which are over by these rules.
 RUN go test -run OpenPrintHQ -v ./internal/session/ && go vet ./internal/handlers/
@@ -73,8 +78,23 @@ RUN x=github.com/authelia/authelia/v4/internal/utils \
       ./cmd/authelia/ \
  && /authelia --version
 
-FROM ${AUTHELIA_IMAGE}
+# The official image holds a few of Ubuntu's libraries and no package manager to update them. The same files, from the
+# same Ubuntu release with its updates; one that Ubuntu no longer has by that name stays as it is. A new date brings
+# newer ones in: the scan for known vulnerabilities says when.
+FROM ubuntu:26.04 AS system
+ARG OS_UPDATES=2026-12-23
+COPY --from=official /etc/os-release /usr/lib/ /official/
+COPY --from=official /usr/bin/wget /official/wget
+RUN . /official/os-release && [ "$VERSION_ID" = "$(. /etc/os-release && echo "$VERSION_ID")" ] \
+ && apt-get update && apt-get -y upgrade \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends wget libpsl5t64 libuuid1 libpcre2-8-0 zlib1g \
+ && cd /official && find . -type f -name 'lib*.so.*' | while read -r f; do \
+      if [ -f "/usr/lib/$f" ]; then install -D -m "$(stat -c %a "/usr/lib/$f")" "/usr/lib/$f" "/out/usr/lib/$f"; fi; done \
+ && install -D -m 755 /usr/bin/wget /out/usr/bin/wget && ls -R /out
+
+FROM official
 ARG AUTHELIA_VERSION
+COPY --from=system /out/ /
 COPY --from=binary /authelia /app/authelia
 # The rebuilt binary must run in the official image as it is.
 RUN ["/app/authelia", "--version"]
