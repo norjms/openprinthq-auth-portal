@@ -6,7 +6,8 @@ to say what the product is built on.
 
 Modified by James Norman, 2026: the web portal of each Authelia release is converted for OpenPrintHQ by
 convert/convert.py (its look, its page frame and some of its English wording; a page for people who are signed
-in but not allowed to open something). Authelia's server is not changed.
+in but not allowed to open something). In the server, when a session ends is changed: the limits hold wherever the
+session is read, only a person's own actions count as activity, and forward auth says when the session ends.
 
 The bundled fonts (Manrope, Sora and JetBrains Mono, from the openprinthq-ui release named in upstream.env) are
 licensed under the SIL Open Font License, Version 1.1; their licences are in the image

@@ -136,3 +136,16 @@ class Convert(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_when_a_session_ends_is_decided_in_one_place(self) -> None:
+        self.run_convert()
+        session = (self.tree / "internal/session/session.go").read_text()
+        self.assertIn("if userSession.Ended(p.Config, time.Now()) {", session)
+        authn = (self.tree / "internal/handlers/handler_authz_authn.go").read_text()
+        self.assertIn("if !userSession.KeepMeLoggedIn && !isAnonymous && isUserActivity(ctx) {", authn)
+        for rel in convert.SERVER:
+            self.assertTrue((self.tree / rel).is_file(), rel)
+
+    def test_a_session_read_differently_stops_it(self) -> None:
+        self.change("internal/session/session.go", "\treturn userSession, nil\n}", "\treturn userSession, err\n}")
+        self.assert_fails("session.go")

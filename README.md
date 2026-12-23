@@ -3,7 +3,8 @@
 OpenPrintHQ's sign-in: [Authelia](https://github.com/authelia/authelia) with its web portal converted to the
 OpenPrintHQ look. An OpenPrintHQ installation serves it at `/authelia` of the hub's name. Sign in, second factor,
 consent, signed in, sign out and settings all keep Authelia's behaviour; only how they look and a few English words
-change, and a "no access" page is added for people who are signed in but may not open something.
+change, and a "no access" page is added for people who are signed in but may not open something. One thing in the
+server changes too: [when a session ends](#when-a-session-ends).
 
 This repository holds no copy of Authelia. It holds the steps that turn an Authelia **release** into this image,
 and the build applies them to the release named in `upstream.env`:
@@ -50,6 +51,19 @@ handle_response @denied {
 	redir * /authelia/denied?app=OpenPrintHQ%20Farm 302
 }
 ```
+
+## When a session ends
+
+OpenPrintHQ is one app with one sign-in, and this decides for all of it, so three things differ from Authelia
+(`one_session` in `convert/convert.py`, the Go files in `convert/files/internal/`):
+
+- `session.inactivity`, `session.expiration` and `session.remember_me` hold wherever the session is read: forward
+  auth, OpenID Connect and the portal. In Authelia only forward auth looks at the idle time, and a session in use
+  renews its expiration without end. Here `expiration` counts from when the password was typed.
+- Only a person counts as activity: a page they open, or a request with `X-OpenPrintHQ-Activity: 1`, which
+  OpenPrintHQ's pages send when someone moves, types or clicks. What a page asks for by itself does not.
+- Forward auth's answer carries `Remote-Session-Since` (when the password was typed), `Remote-Session-Idle` (when it
+  ends if nobody does anything more, 0 for never) and `Remote-Session-Ends`, in Unix time.
 
 ## Checks
 
