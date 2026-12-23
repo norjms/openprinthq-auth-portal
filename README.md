@@ -54,7 +54,7 @@ handle_response @denied {
 
 ## When a session ends
 
-OpenPrintHQ is one app with one sign-in, and this decides for all of it, so three things differ from Authelia
+OpenPrintHQ is one app with one sign-in, and this decides for all of it, so four things differ from Authelia
 (`one_session` in `convert/convert.py`, the Go files in `convert/files/internal/`):
 
 - `session.inactivity`, `session.expiration` and `session.remember_me` hold wherever the session is read: forward
@@ -62,6 +62,9 @@ OpenPrintHQ is one app with one sign-in, and this decides for all of it, so thre
   renews its expiration without end. Here `expiration` counts from when the password was typed.
 - Only a person counts as activity: a page they open, or a request with `X-OpenPrintHQ-Activity: 1`, which
   OpenPrintHQ's pages send when someone moves, types or clicks. What a page asks for by itself does not.
+- Before something sensitive the hub asks for the password once more (`max_age=1`). Authelia first shows its consent
+  page; here the password is asked for at once, without the list of what the app may know, and Cancel goes back to the
+  app (`password_again`). Every client is OpenPrintHQ's own.
 - Forward auth's answer carries `Remote-Session-Since` (when the password was typed), `Remote-Session-Idle` (when it
   ends if nobody does anything more, 0 for never) and `Remote-Session-Ends`, in Unix time.
 

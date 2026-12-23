@@ -71,6 +71,9 @@ class Convert(unittest.TestCase):
         self.assertIn("<Switch", form)
         self.assertNotIn("<Checkbox", form)
         self.assertIn('id="ahi-password-help"', form)
+        again = (web / "views/ConsentPortal/OpenIDConnect/DecisionFormView.tsx").read_text()
+        self.assertIn('if (r.require_login) setStep("authenticate");', again)
+        self.assertNotIn("handleCancel", again)
         # With a reset address the link opens it in this tab; the owner line is only what shows without one.
         self.assertIn("window.location.assign(props.resetPasswordCustomURL);", form)
         self.assertNotIn("window.open(", form)

@@ -19,6 +19,9 @@ every release:
    (authentication_backend.password_reset.custom_url), Authelia's own link to it stays, worded "Forgot your
    password?", and opens the address in the same tab (OpenPrintHQ's hub page, /account/password, links back to
    the sign-in).
+   The password again. Before something sensitive the hub asks for the password once more (max_age=1). Authelia
+   shows its consent page first, whose Accept leads to the password; here the page asks for the password at once,
+   without the list of what OpenPrintHQ may know about a person, and Cancel goes back to the app.
 4. No access. A page at /denied, where the proxy sends someone signed in whom Authelia refused (403).
 5. When a session ends. OpenPrintHQ is one app with one sign-in, and this decides for all of it:
    - session.inactivity, session.expiration and session.remember_me hold wherever the session is read. Authelia
@@ -153,6 +156,7 @@ WORDS = {
 }
 # Words the added parts use, in English; other languages fall back to these.
 NEW_WORDS = (
+    "Is it still you?",
     "Use your OpenPrintHQ sign-in.",
     "Forgot your password? Ask the hub's owner for a new link.",
     "Signing in to {{name}}.",
@@ -294,6 +298,24 @@ def sign_in_form(root: Path) -> None:
          'className="cursor-pointer text-xs text-primary underline-offset-4 hover:underline"')
 
 
+def password_again(root: Path) -> None:
+    rel = f"{SRC}/views/ConsentPortal/OpenIDConnect/DecisionFormView.tsx"
+    edit(root, rel, "                    setResponse(r);\n                    setClaims(r.claims || []);\n",
+         "                    setResponse(r);\n                    setClaims(r.claims || []);\n"
+         '                    if (r.require_login) setStep("authenticate");\n')
+    # Cancel answers the app, which goes back to where the person was.
+    edit(root, rel, "                    handleCancel();\n", "                    await handleReject();\n")
+    sub(root, rel, r"    const handleCancel = useCallback\(\(\) => \{.*?\n    \}, \[\]\);\n\n", "")
+    edit(root, rel, 'tooltip={translate("Return to the consent request")}', 'tooltip={translate("Cancel", { ns: "portal" })}')
+    edit(root, rel, 'subtitle={translate("Consent Request")}',
+         'subtitle={authenticating ? translate("Is it still you?", { ns: "portal" }) : translate("Consent Request")}')
+    sub(root, rel, r"(                <div className=\"flex w-full items-center justify-center\">\s*<LogoutButton />.*?<SwitchUserButton />"
+                   r"\s*</div>\n)", r"                {authenticating ? null : (\n\1                )}\n")
+    sub(root, rel, r"(                    <DecisionFormRequest\n.*?/>\n)",
+        r"                    {authenticating ? null : (\n\1                    )}\n")
+    edit(root, rel, '{translate("Submit", { ns: "settings" })}', '{translate("Sign in", { ns: "portal" })}')
+
+
 def denied_page(root: Path) -> None:
     rel = f"{SRC}/App.tsx"
     edit(root, rel, 'const RevokeResetPasswordTokenView = lazy(() => import("@views/Revoke/RevokeResetPasswordTokenView"));',
@@ -367,6 +389,7 @@ def convert(root: Path, ui: Path) -> None:
     add_files(root)
     look(root, ui)
     sign_in_form(root)
+    password_again(root)
     denied_page(root)
     one_session(root)
     words(root)
