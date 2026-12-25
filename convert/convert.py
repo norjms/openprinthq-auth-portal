@@ -98,7 +98,8 @@ ADDED = ("ahi/ahi.css", "components/AhiFrame.tsx", "components/AhiFooter.tsx", "
 
 # Files added to the server (step 5); none may exist upstream.
 SERVER = ("internal/session/openprinthq.go", "internal/session/openprinthq_test.go",
-          "internal/handlers/openprinthq.go")
+          "internal/handlers/openprinthq.go", "internal/handlers/openprinthq_computer.go",
+          "internal/handlers/openprinthq_computer_test.go")
 
 # Upstream markup the stylesheet and the added files rely on. Each must still be there.
 HOOKS = {
@@ -376,6 +377,15 @@ def one_session(root: Path) -> None:
          "\t\tctx.SetResponseHeaderValue(headerRemoteName, authn.Details.DisplayName)\n",
          "\t\tctx.SetResponseHeaderValue(headerRemoteName, authn.Details.DisplayName)\n"
          "\t\tsetSessionTimes(ctx, authn.Session)\n")
+    # A connected computer: a grant for the hub to keep, and new sessions from it (openprinthq_computer.go).
+    edit(root, "internal/session/types.go", "\tElevations Elevations\n}\n\n// TOTP holds",
+         "\tElevations Elevations\n\n"
+         "\t// ComputerSince is when a connected computer got this session, 0 for one that somebody signed in for.\n"
+         "\tComputerSince int64 `json:\",omitempty\"`\n}\n\n// TOTP holds")
+    edit(root, "internal/server/handlers.go", "\tr.POST(\"/api/logout\", middlewareAPI(handlers.LogoutPOST))\n",
+         "\tr.POST(\"/api/logout\", middlewareAPI(handlers.LogoutPOST))\n"
+         "\tr.POST(\"/api/openprinthq/computer\", middlewareAPI(handlers.ComputerGrantPOST))\n"
+         "\tr.POST(\"/api/openprinthq/computer/session\", middlewareAPI(handlers.ComputerSessionPOST))\n")
 
 
 def words(root: Path) -> None:
