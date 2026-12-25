@@ -71,7 +71,7 @@ RUN go mod edit -replace golang.org/x/net=golang.org/x/net@v0.65.0 \
  && go get golang.org/x/net@v0.65.0 github.com/klauspost/compress@v1.20.2 && go mod tidy && go mod download
 # When a session ends is OpenPrintHQ's (convert.py, step 5), and so are its tests. Authelia's own session tests make
 # signed in sessions with no time of signing in, which are over by these rules.
-RUN go test -run OpenPrintHQ -v ./internal/session/ && go vet ./internal/handlers/
+RUN go test -run OpenPrintHQ -v ./internal/session/ ./internal/handlers/ && go vet ./internal/handlers/
 RUN x=github.com/authelia/authelia/v4/internal/utils \
  && go build -buildmode=pie -trimpath -o /authelia \
       -ldflags "-linkmode=external -s -w -X '$x.BuildTag=$AUTHELIA_VERSION' -X '$x.BuildCommit=$AUTHELIA_COMMIT' -X '$x.BuildBranch=master' -X '$x.BuildState=tagged clean' -X '$x.BuildExtra=openprinthq'" \

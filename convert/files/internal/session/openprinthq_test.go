@@ -53,6 +53,16 @@ func TestOpenPrintHQSessionEnds(t *testing.T) {
 	}
 }
 
+func TestOpenPrintHQComputerSessionCountsFromItsOwnStart(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	s := UserSession{Username: "james", KeepMeLoggedIn: true, FirstFactorAuthnTimestamp: now.Add(-400 * 24 * time.Hour).Unix(),
+		ComputerSince: now.Add(-29 * 24 * time.Hour).Unix()}
+	assert.False(t, s.Ended(openPrintHQLimits(), now))
+
+	s.ComputerSince = now.Add(-30 * 24 * time.Hour).Unix()
+	assert.True(t, s.Ended(openPrintHQLimits(), now))
+}
+
 // Every part of Authelia reads the session here (the portal, OpenID Connect and forward auth), so one that is over
 // must come back as nobody's from here, not only from forward auth.
 func TestOpenPrintHQGetSessionForgetsEndedSession(t *testing.T) {
