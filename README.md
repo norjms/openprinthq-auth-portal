@@ -69,12 +69,12 @@ OpenPrintHQ is one app with one sign-in, and this decides for all of it, so six 
   on, or to the hub, instead of saying "Authenticated" (`back_to_the_page`), as long as this is served under the hub's
   own name.
 - A computer with OpenPrintHQ for the desktop stays signed in until somebody disconnects it
-  (`openprinthq_computer.go`). With the session of a person who typed their password in the last 10 minutes, the hub gets
-  a grant (`POST /api/openprinthq/computer`), and later trades it for new sessions (`POST
-  /api/openprinthq/computer/session`). A grant is signed with a key made from `session.secret`, names one person, and opens
-  nothing for somebody who is gone. Its sessions are kept ones that count their time from their own start, while
-  `Remote-Session-Since` stays when the password was typed. Both answer only requests from the installation's own
-  network: whatever came through a proxy (`X-Forwarded-For`) or from a page (`Origin`) is refused.
+  (`openprinthq_computer.go`). Its key stands for the person who allowed it, and the hub judges that key. For the app's
+  window the hub asks for a session for that person (`POST /api/openprinthq/computer/session` with `username` and
+  `since`), as itself: with the client secret of its own OpenID Connect client, `artisanhub`. Somebody who is gone gets
+  none. These sessions are kept ones that count their time from their own start, while `Remote-Session-Since` stays when
+  the computer was connected. It answers only requests from the installation's own network: whatever came through a proxy
+  (`X-Forwarded-For`) or from a page (`Origin`) is refused.
 - Forward auth's answer carries `Remote-Session-Since` (when the password was typed), `Remote-Session-Idle` (when it
   ends if nobody does anything more, 0 for never) and `Remote-Session-Ends`, in Unix time.
 

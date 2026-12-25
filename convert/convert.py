@@ -377,14 +377,13 @@ def one_session(root: Path) -> None:
          "\t\tctx.SetResponseHeaderValue(headerRemoteName, authn.Details.DisplayName)\n",
          "\t\tctx.SetResponseHeaderValue(headerRemoteName, authn.Details.DisplayName)\n"
          "\t\tsetSessionTimes(ctx, authn.Session)\n")
-    # A connected computer: a grant for the hub to keep, and new sessions from it (openprinthq_computer.go).
+    # A connected computer: a session for the hub, for the person its key stands for (openprinthq_computer.go).
     edit(root, "internal/session/types.go", "\tElevations Elevations\n}\n\n// TOTP holds",
          "\tElevations Elevations\n\n"
          "\t// ComputerSince is when a connected computer got this session, 0 for one that somebody signed in for.\n"
          "\tComputerSince int64 `json:\",omitempty\"`\n}\n\n// TOTP holds")
     edit(root, "internal/server/handlers.go", "\tr.POST(\"/api/logout\", middlewareAPI(handlers.LogoutPOST))\n",
          "\tr.POST(\"/api/logout\", middlewareAPI(handlers.LogoutPOST))\n"
-         "\tr.POST(\"/api/openprinthq/computer\", middlewareAPI(handlers.ComputerGrantPOST))\n"
          "\tr.POST(\"/api/openprinthq/computer/session\", middlewareAPI(handlers.ComputerSessionPOST))\n")
 
 

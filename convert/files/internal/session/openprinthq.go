@@ -22,7 +22,7 @@ func (s *UserSession) Limits(config schema.SessionCookie) (idle, end time.Time) 
 		limit = config.RememberMe
 	}
 
-	// A connected computer's session is made anew from its grant, long after the password was typed.
+	// A connected computer's session is made anew from its key, long after the password was typed.
 	since := s.FirstFactorAuthnTimestamp
 	if s.ComputerSince != 0 {
 		since = s.ComputerSince
