@@ -2,6 +2,7 @@
   "mode": "enforce",
   "allow": [
     "artisanhub-manager",
+    "hubClient = \"artisanhub\"",
     "artisanhub\\.managed",
     "artisanhub-push-v1",
     "artisan_hub_[a-z_]+",

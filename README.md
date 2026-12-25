@@ -71,7 +71,7 @@ OpenPrintHQ is one app with one sign-in, and this decides for all of it, so six 
 - A computer with OpenPrintHQ for the desktop stays signed in until somebody disconnects it
   (`openprinthq_computer.go`). Its key stands for the person who allowed it, and the hub judges that key. For the app's
   window the hub asks for a session for that person (`POST /api/openprinthq/computer/session` with `username` and
-  `since`), as itself: with the client secret of its own OpenID Connect client, `artisanhub`. Somebody who is gone gets
+  `since`), as itself: with the client secret of its own OpenID Connect client. Somebody who is gone gets
   none. These sessions are kept ones that count their time from their own start, while `Remote-Session-Since` stays when
   the computer was connected. It answers only requests from the installation's own network: whatever came through a proxy
   (`X-Forwarded-For`) or from a page (`Origin`) is refused.
