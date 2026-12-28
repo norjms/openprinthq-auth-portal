@@ -82,7 +82,7 @@ RUN x=github.com/authelia/authelia/v4/internal/utils \
 # same Ubuntu release with its updates; one that Ubuntu no longer has by that name stays as it is. A new date brings
 # newer ones in: the scan for known vulnerabilities says when.
 FROM ubuntu:26.04 AS system
-ARG OS_UPDATES=2026-12-23
+ARG OS_UPDATES=2026-12-28
 COPY --from=official /etc/os-release /usr/lib/ /official/
 COPY --from=official /usr/bin/wget /official/wget
 RUN . /official/os-release && [ "$VERSION_ID" = "$(. /etc/os-release && echo "$VERSION_ID")" ] \
