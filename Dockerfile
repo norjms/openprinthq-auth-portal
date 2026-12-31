@@ -69,7 +69,7 @@ WORKDIR /src
 # line once an Authelia release asks for that version or a newer one. Its go.mod also holds x/net at one version.
 RUN go mod edit -replace golang.org/x/net=golang.org/x/net@v0.65.0 \
  && go get golang.org/x/net@v0.65.0 github.com/klauspost/compress@v1.20.2 && go mod tidy && go mod download
-# When a session ends is OpenPrintHQ's (convert.py, step 5), and so are its tests. Authelia's own session tests make
+# When a session ends and who is asked for a code are OpenPrintHQ's (convert.py, steps 5 and 6), and so are their tests. Authelia's own session tests make
 # signed in sessions with no time of signing in, which are over by these rules.
 RUN go test -run OpenPrintHQ -v ./internal/session/ ./internal/handlers/ && go vet ./internal/handlers/
 RUN x=github.com/authelia/authelia/v4/internal/utils \

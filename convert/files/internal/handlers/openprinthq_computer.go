@@ -105,7 +105,15 @@ func ComputerSessionPOST(ctx *middlewares.AutheliaCtx) {
 		return
 	}
 
-	if err = startSession(ctx, provider, newComputerSession(provider, details, body.Since, now)); err != nil {
+	s := newComputerSession(provider, details, body.Since, now)
+
+	// With two-factor sign-in on too: the computer has its key, and nobody is at a sign-in page to type a code.
+	if asksForCode(ctx, details.Username) {
+		s.SetTwoFactorTOTP(time.Unix(body.Since, 0))
+		s.LastActivity = now.Unix()
+	}
+
+	if err = startSession(ctx, provider, s); err != nil {
 		computerFailed(ctx, err)
 
 		return

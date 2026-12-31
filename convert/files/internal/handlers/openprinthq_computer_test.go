@@ -52,6 +52,9 @@ func TestOpenPrintHQComputerIsSignedInForTheHub(t *testing.T) {
 	openPrintHQHub(t, mock, bodyComputerSession{Username: "james", Since: connected})
 	mock.UserProviderMock.EXPECT().GetDetails("james").Return(&authentication.UserDetails{Username: "james", Groups: []string{"users"}}, nil)
 
+	codes = newCodeBook()
+	openPrintHQHasNone(mock, "james")
+
 	ComputerSessionPOST(mock.Ctx)
 	assert.Equal(t, fasthttp.StatusOK, mock.Ctx.Response.StatusCode())
 
@@ -78,7 +81,7 @@ func TestOpenPrintHQComputerIsRefused(t *testing.T) {
 		{"ShouldRefuseNoSecret", good, func(mock *mocks.MockAutheliaCtx) { mock.Ctx.Request.Header.Del(fasthttp.HeaderAuthorization) }},
 		{"ShouldRefuseAnEmptySecret", good, func(mock *mocks.MockAutheliaCtx) { openPrintHQAs(mock, hubClient, "") }},
 		{"ShouldRefuseAWrongSecret", good, func(mock *mocks.MockAutheliaCtx) { openPrintHQAs(mock, hubClient, "another") }},
-		{"ShouldRefuseAnotherClient", good, func(mock *mocks.MockAutheliaCtx) { openPrintHQAs(mock, hubClient + "-models", openPrintHQSecret) }},
+		{"ShouldRefuseAnotherClient", good, func(mock *mocks.MockAutheliaCtx) { openPrintHQAs(mock, hubClient+"-models", openPrintHQSecret) }},
 		{"ShouldRefuseAClientWithoutSecret", good, func(mock *mocks.MockAutheliaCtx) { openPrintHQAs(mock, "shop", "") }},
 		{"ShouldRefuseWithoutClients", good, func(mock *mocks.MockAutheliaCtx) { mock.Ctx.Configuration.IdentityProviders.OIDC = nil }},
 		{"ShouldRefuseFromOutside", good, func(mock *mocks.MockAutheliaCtx) { mock.Ctx.Request.Header.Set("X-Forwarded-For", "192.0.2.1") }},

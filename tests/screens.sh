@@ -62,6 +62,11 @@ users:
     password: "$hash"
     email: maker@hub.ahi.test
     groups: []
+  riley:
+    displayname: "Riley Chen"
+    password: "$hash"
+    email: riley@hub.ahi.test
+    groups: [farm]
 USERS
 chmod -R a+rX "$work"
 
@@ -76,7 +81,10 @@ for _ in $(seq 60); do
 done
 $docker exec "$run-authelia" wget -qO- http://127.0.0.1:9091/authelia/api/health > /dev/null \
   || { $docker logs "$run-authelia" | tail -30; exit 1; }
+# riley has two-factor sign-in on, as the hub's page turns it on; the others don't.
+key="$(python3 -c 'import base64, os; print(base64.b32encode(os.urandom(20)).decode())')"
+$docker exec "$run-authelia" authelia storage user totp generate riley --secret "$key" --config /config/configuration.yml > /dev/null
 
 $docker run --name "$run-browser" --label "$label" --network "$run" --ipc=host \
-  -v "$here:/tests:ro" -v "$(cd "$out" && pwd):/out" -w /tests -e HOME=/tmp -e RESET_URL="${RESET_URL:-}" \
+  -v "$here:/tests:ro" -v "$(cd "$out" && pwd):/out" -w /tests -e HOME=/tmp -e RESET_URL="${RESET_URL:-}" -e TOTP_KEY="$key" \
   "$playwright_image" sh -c 'cp -r /tests /tmp/t && cd /tmp/t && npm init -y > /dev/null && npm install --silent --no-audit --no-fund playwright@1.65.0 > /dev/null && node screens.mjs /out'
