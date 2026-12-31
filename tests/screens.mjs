@@ -27,6 +27,19 @@ async function signIn(page, user, target) {
     await page.locator("#first-factor-stage").waitFor({ state: "detached", timeout: 20000 });
 }
 
+// The code an authenticator app shows for this key, `ahead` half minutes from now.
+function totp(ahead = 0) {
+    const bits = [...process.env.TOTP_KEY.replace(/=+$/, "")]
+        .map((c) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0"))
+        .join("");
+    const key = Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2)));
+    const step = Buffer.alloc(8);
+    step.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000) + ahead));
+    const mac = crypto.createHmac("sha1", key).update(step).digest();
+    const at = mac[19] & 15;
+    return String((mac.readUInt32BE(at) & 0x7fffffff) % 1000000).padStart(6, "0");
+}
+
 function pkce() {
     const verifier = crypto.randomBytes(32).toString("base64url");
     const challenge = crypto.createHash("sha256").update(verifier).digest("base64url");
@@ -52,9 +65,18 @@ const PAGES = [
         },
     },
     {
-        name: "second-factor",
-        ready: "#second-factor-stage",
-        reach: async (page) => signIn(page, "maker", `${AUTH}/?rd=${encodeURIComponent(`${HUB}/second`)}`),
+        name: "code",
+        ready: "#code-stage",
+        reach: async (page) => signIn(page, "riley", `${AUTH}/?rd=${encodeURIComponent(`${HUB}/farm`)}`),
+    },
+    {
+        name: "code-error",
+        ready: "#code-error",
+        reach: async (page) => {
+            await signIn(page, "riley", `${AUTH}/`);
+            await page.locator("#code-textfield").fill("000000");
+            await page.locator("#code-error").waitFor();
+        },
     },
     {
         name: "no-access",
@@ -264,6 +286,68 @@ for (const [width, height] of SIZES) {
             `the page says: ${text}`);
         console.log(`${label}: ${text}`);
     } catch (err) {
+        failures.push(`${label}: ${err.message.split("\n")[0]}`);
+    }
+    await context.close();
+}
+// Two-factor sign-in: with it on, the password alone opens nothing, by forward auth or OpenID Connect; the code does, once.
+// Without it, everything is as before.
+{
+    const label = "two-factor sign-in";
+    const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { height: 1080, width: 1920 } });
+    const page = await context.newPage();
+    const oidc = () =>
+        `${AUTH}/api/oidc/authorization?${new URLSearchParams({
+            client_id: "shop", code_challenge: pkce(), code_challenge_method: "S256", redirect_uri: `${HUB}/cb`,
+            response_type: "code", scope: "openid", state: crypto.randomBytes(12).toString("hex"),
+        })}`;
+    try {
+        await signIn(page, "riley", `${AUTH}/?rd=${encodeURIComponent(`${HUB}/farm`)}`);
+        await page.locator("#code-stage").waitFor();
+        check(label, (await page.locator("#lost-phone").getAttribute("href")) === "/account/two-factor/lost", "no way without the phone");
+        for (const target of [`${HUB}/farm`, oidc()]) {
+            await page.goto(target);
+            await page.locator("#code-stage").waitFor();
+        }
+        for (const [method, path] of [["GET", "totp/register"], ["PUT", "totp/register"], ["DELETE", "totp"], ["PUT", "webauthn/credential/register"]]) {
+            const gone = await page.request.fetch(`${AUTH}/api/secondfactor/${path}`, { method });
+            check(label, [404, 405].includes(gone.status()), `${method} ${path} answers ${gone.status()}`);
+        }
+        await page.goto(`${HUB}/farm`);
+        const used = totp();
+        await page.locator("#code-textfield").fill(used);
+        await page.getByText("signed in", { exact: true }).waitFor();
+        check(label, page.url() === `${HUB}/farm`, `went to ${page.url()}`);
+        await page.goto(oidc());
+        await page.locator("[id^='openid-consent']").first().waitFor();
+        await page.goto(`${AUTH}/`);
+        await page.waitForTimeout(1500);
+        check(label, (await page.locator("#code-stage").count()) === 0, "asks again with both done");
+        await page.goto(`${AUTH}/settings/two-factor-authentication`);
+        await page.waitForURL(`${HUB}/account/two-factor`);
+
+        // Before something sensitive the password is asked for once more, and not the code.
+        await page.goto(`${oidc()}&max_age=1`);
+        await page.locator("#password-textfield").fill(PASSWORD);
+        await page.locator("#password-textfield").press("Enter");
+        await page.waitForURL(`${HUB}/cb?**`);
+        check(label, page.url().includes("code="), `the password again went to ${page.url()}`);
+
+        // Someone who saw that code can't use it, and "Sign in as someone else" lets the next person in.
+        const other = await browser.newContext({ ignoreHTTPSErrors: true });
+        const second = await other.newPage();
+        await signIn(second, "riley", `${AUTH}/?rd=${encodeURIComponent(`${HUB}/second`)}`);
+        await second.locator("#code-textfield").fill(used);
+        await second.locator("#code-error").waitFor();
+        await second.locator("#someone-else").click();
+        await second.locator("#first-factor-stage").waitFor();
+        await signIn(second, "maker", second.url());
+        await second.getByText("signed in", { exact: true }).waitFor();
+        check(label, second.url() === `${HUB}/second`, `someone else went to ${second.url()}`);
+        await other.close();
+        console.log(`${label}: asked for, once, and only of who has it on`);
+    } catch (err) {
+        await page.screenshot({ path: `${out}/two-factor-failed.png` }).catch(() => {});
         failures.push(`${label}: ${err.message.split("\n")[0]}`);
     }
     await context.close();

@@ -137,10 +137,6 @@ class Convert(unittest.TestCase):
         self.assertIn('[data-slot="button"]', css)
         self.assertIn('"data-slot": "button"', hooks)
 
-
-if __name__ == "__main__":
-    unittest.main()
-
     def test_when_a_session_ends_is_decided_in_one_place(self) -> None:
         self.run_convert()
         session = (self.tree / "internal/session/session.go").read_text()
@@ -153,3 +149,32 @@ if __name__ == "__main__":
     def test_a_session_read_differently_stops_it(self) -> None:
         self.change("internal/session/session.go", "\treturn userSession, nil\n}", "\treturn userSession, err\n}")
         self.assert_fails("session.go")
+
+    def test_two_factor_is_asked_wherever_a_sign_in_is(self) -> None:
+        self.run_convert()
+        handlers = self.tree / "internal/handlers"
+        self.assertIn("required = levelFor(ctx, authn.Details.Username, required)", (handlers / "handler_authz.go").read_text())
+        # No call that asks a client's rule is left without the person's own setting.
+        for path in handlers.glob("*.go"):
+            if path.name.endswith("_test.go"):
+                continue
+            text = path.read_text()
+            self.assertNotIn("client.IsAuthenticationLevelSufficient(", text, path.name)
+            for line in text.splitlines():
+                if "RequiredLevel(authorization.Subject{Username: userSession" in line and "Debugf(" not in line:
+                    self.assertIn("levelFor(ctx, userSession.Username, ", line, path.name)
+        server = (self.tree / "internal/server/handlers.go").read_text()
+        for gone in ("TOTPRegister", "TOTPConfigurationDELETE", "WebAuthnRegistration", "WebAuthnCredentialPUT",
+                     "WebAuthnCredentialDELETE"):
+            self.assertNotIn(gone, server)
+        portal = (self.tree / "web/src/views/LoginPortal/LoginPortal.tsx").read_text()
+        self.assertIn("userInfo?.has_totp ? (", portal)
+
+    def test_a_new_place_that_asks_for_a_level_stops_it(self) -> None:
+        self.change("internal/handlers/handler_oauth2_consent.go", "\tif !client.IsAuthenticationLevelSufficient(level,",
+                    "\tif !client.IsAuthenticationLevelSufficient(level, ")
+        self.assert_fails("handler_oauth2_consent.go")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -20,7 +20,7 @@ access_control:
   rules:
     - domain: hub.ahi.test
       resources: ["^/second([/?].*)?$"]
-      policy: two_factor
+      policy: one_factor
     - domain: hub.ahi.test
       resources: ["^/farm([/?].*)?$"]
       subject: ["group:farm"]
@@ -39,7 +39,7 @@ notifier:
   filesystem:
     filename: /config/notifications.txt
 totp:
-  issuer: Artisan Prints
+  issuer: OpenPrintHQ
 identity_providers:
   oidc:
     hmac_secret: "@HMAC@"

@@ -3,8 +3,9 @@
 OpenPrintHQ's sign-in: [Authelia](https://github.com/authelia/authelia) with its web portal converted to the
 OpenPrintHQ look. An OpenPrintHQ installation serves it at `/authelia` of the hub's name. Sign in, second factor,
 consent, signed in, sign out and settings all keep Authelia's behaviour; only how they look and a few English words
-change, and a "no access" page is added for people who are signed in but may not open something. One thing in the
-server changes too: [when a session ends](#when-a-session-ends).
+change, and a "no access" page is added for people who are signed in but may not open something. Two things in the
+server change too: [when a session ends](#when-a-session-ends) and
+[who is asked for a second factor](#two-factor-sign-in).
 
 This repository holds no copy of Authelia. It holds the steps that turn an Authelia **release** into this image,
 and the build applies them to the release named in `upstream.env`:
@@ -77,6 +78,30 @@ OpenPrintHQ is one app with one sign-in, and this decides for all of it, so six 
   (`X-Forwarded-For`) or from a page (`Origin`) is refused.
 - Forward auth's answer carries `Remote-Session-Since` (when the password was typed), `Remote-Session-Idle` (when it
   ends if nobody does anything more, 0 for never) and `Remote-Session-Ends`, in Unix time.
+
+## Two-factor sign-in
+
+In Authelia an access rule asks for a second factor, of everyone it is for. Here each person turns it on for their own
+login (`two_factor` in `convert/convert.py`, `openprinthq_twofactor.go`). Wherever the rules, or an OpenID Connect
+client's policy, ask for a sign-in (`one_factor`), a person who has it on needs both factors: forward auth, OpenID Connect
+and the portal. Nobody else notices anything, and no rule or client has to change. A rule that asks everyone
+(`two_factor`) still does.
+
+- The key, its storage and the check of a code are Authelia's (time-based one-time passwords). `totp.disable: true` turns
+  all of it off.
+- The hub's page sets it up. It asks here, as itself, like for a computer's session: `POST /api/openprinthq/two-factor/`
+  with `people` (who has it on, and since when), `start` (a key for `username`; nothing changes yet), `confirm` (`username`
+  and the first `code`; a wrong one is answered 422, no key waiting 410) and `off`. The session cookie the hub sends along
+  with `confirm` counts as having shown both factors.
+- Authelia's own calls for adding and removing an app, a security key or a passkey are gone: they would let somebody
+  with only the password do it.
+- Ten wrong codes in 15 minutes and no code of that person is looked at until the time is over, from wherever they come.
+  If the storage can't say whether somebody has it on, the code is asked for.
+- A connected computer's session is not asked for a code. Its key is what lets it in, and disconnecting it ends that.
+- The page that asks for the code has "Lost your phone?", which goes to `/account/two-factor/lost` of the same name: the
+  hub's page that takes a recovery code.
+- Whoever runs the machine can turn it off for anyone: `authelia storage user totp delete <username>` in the container.
+  It counts within seconds.
 
 ## Checks
 

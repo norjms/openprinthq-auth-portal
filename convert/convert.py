@@ -3,7 +3,8 @@
 
     python3 convert/convert.py <Authelia source tree> <openprinthq-ui tree, with its dependencies installed>
 
-The web portal (web/) changes, and one thing in the server: when a session ends (step 5). Everything else in
+The web portal (web/) changes, and two things in the server: when a session ends (step 5) and who is asked for a code
+(step 6). Everything else in
 Authelia's server, its API and its configuration are as in the release it is built from. The same steps run for
 every release:
 
@@ -34,6 +35,11 @@ every release:
    - Forward auth's answer says when the person last typed their password and when the session ends
      (Remote-Session-Since, -Idle and -Ends, in Unix time), so an app can ask for the password again before
      something sensitive and can sign its pages out on time.
+6. Two-factor sign-in. Authelia asks for a second factor where a rule says so, of everyone. Here each person turns it
+   on for their own login, on the hub's page (/account/two-factor), and is then asked for a code wherever a sign-in is
+   asked for, whatever the rules say; nobody else sees a difference (openprinthq_twofactor.go). The page that asks for
+   the code is OpenPrintHQ's (components/AhiCode.tsx), and Authelia's own pages for adding and removing an app, a
+   security key or a passkey no longer do anything.
 
 Every exact edit names text that must appear a set number of times, and every selector the stylesheet reaches
 into upstream markup with is checked to still exist (HOOKS). When a release changes any of it, the script stops
@@ -92,14 +98,16 @@ REPLACED = {
 }
 
 # Files added; none may exist upstream.
-ADDED = ("ahi/ahi.css", "components/AhiFrame.tsx", "components/AhiFooter.tsx", "components/AhiMark.tsx",
+ADDED = ("ahi/ahi.css", "components/AhiCode.tsx", "components/AhiFrame.tsx", "components/AhiFooter.tsx", "components/AhiMark.tsx",
+         "components/AhiTwoFactor.tsx",
          "hooks/AhiBack.ts", "hooks/AhiInstall.ts",
          "views/Denied/DeniedView.tsx")
 
-# Files added to the server (step 5); none may exist upstream.
+# Files added to the server (steps 5 and 6); none may exist upstream.
 SERVER = ("internal/session/openprinthq.go", "internal/session/openprinthq_test.go",
           "internal/handlers/openprinthq.go", "internal/handlers/openprinthq_computer.go",
-          "internal/handlers/openprinthq_computer_test.go")
+          "internal/handlers/openprinthq_computer_test.go", "internal/handlers/openprinthq_twofactor.go",
+          "internal/handlers/openprinthq_twofactor_test.go")
 
 # Upstream markup the stylesheet and the added files rely on. Each must still be there.
 HOOKS = {
@@ -117,6 +125,10 @@ HOOKS = {
     "constants/constants.ts": ["export const EncodedName", "export const EncodedURL"],
     "utils/BasePath.ts": ["export function getBasePath()"],
     "utils/Configuration.ts": ["export function getPrivacyPolicyEnabled()"],
+    "hooks/Flow.ts": ["export function useFlow()"],
+    "hooks/OpenIDConnect.ts": ["export function useUserCode()"],
+    "services/OneTimePassword.ts": ["export function completeTOTPSignIn("],
+    "services/SignOut.ts": ["export async function signOut("],
     "hooks/QueryParam.ts": ["export function useQueryParam(queryParam: string)"],
     "services/LocaleInformation.ts": ["export async function getLocaleInformation()"],
     "contexts/LanguageContext.tsx": ["export function useLanguageContext()"],
@@ -169,6 +181,13 @@ NEW_WORDS = (
     "Your sign-in works, but it is not allowed to open {{app}}. Ask the hub's owner to give you access.",
     "this page",
     "Back to the hub",
+    "Type the 6 digits your authenticator app shows for OpenPrintHQ.",
+    "Code",
+    "Lost your phone?",
+    "Sign in as someone else",
+    "The code has 6 digits.",
+    "That code didn't work. Type the one the app shows now.",
+    "Too many tries. Wait {{minutes}} min, then type a new code.",
 )
 
 
@@ -387,6 +406,84 @@ def one_session(root: Path) -> None:
          "\tr.POST(\"/api/openprinthq/computer/session\", middlewareAPI(handlers.ComputerSessionPOST))\n")
 
 
+def two_factor(root: Path) -> None:
+    handlers = "internal/handlers"
+    # Forward auth, for every page and request.
+    edit(root, f"{handlers}/handler_authz.go", "\t\tobject,\n\t)\n\n\tif err != nil {\n\t\tauthn.Object = object\n",
+         "\t\tobject,\n\t)\n\n\trequired = levelFor(ctx, authn.Details.Username, required)\n\n"
+         "\tif err != nil {\n\t\tauthn.Object = object\n")
+    # OpenID Connect: the hub, the store and the model library.
+    subject = "authorization.Subject{Username: userSession.Username, Groups: userSession.Groups, IP: ctx.RemoteIP()}"
+    core = f"{handlers}/handler_oauth2_authorization_consent_core.go"
+    edit(root, core, f"level := policy.GetRequiredLevel({subject})",
+         f"level := levelFor(ctx, userSession.Username, policy.GetRequiredLevel({subject}))")
+    for name, count in (("level := ", 1), ("required := ", 1)):
+        edit(root, f"{handlers}/response.go", f"{name}client.GetAuthorizationPolicyRequiredLevel({subject})",
+             f"{name}levelFor(ctx, userSession.Username, client.GetAuthorizationPolicyRequiredLevel({subject}))", count)
+    edit(root, core, f"client.IsAuthenticationLevelSufficient(userSession.AuthenticationLevel(ctx.Configuration.WebAuthn.EnablePasskey2FA), {subject})",
+         "authorization.IsAuthLevelSufficient(userSession.AuthenticationLevel(ctx.Configuration.WebAuthn.EnablePasskey2FA), "
+         f"levelFor(ctx, userSession.Username, client.GetAuthorizationPolicyRequiredLevel({subject})))")
+    for rel, count in (("handler_oauth2_consent.go", 4), ("handler_oauth2_device_authorization.go", 1)):
+        edit(root, f"{handlers}/{rel}", f"client.IsAuthenticationLevelSufficient(level, {subject})",
+             f"authorization.IsAuthLevelSufficient(level, levelFor(ctx, userSession.Username, "
+             f"client.GetAuthorizationPolicyRequiredLevel({subject})))", count)
+    # After the password: the code is next, and nowhere to go yet.
+    edit(root, f"{handlers}/response.go", "func Handle1FAResponse(ctx *middlewares.AutheliaCtx, targetURI, requestMethod, username string, groups []string) {\n\tvar err error\n\n",
+         "func Handle1FAResponse(ctx *middlewares.AutheliaCtx, targetURI, requestMethod, username string, groups []string) {\n\tvar err error\n\n"
+         "\tif asksForCode(ctx, username) {\n\t\tctx.ReplyOK()\n\n\t\treturn\n\t}\n\n")
+    edit(root, f"{handlers}/response.go",
+         "level == authentication.OneFactor && !ctx.Providers.Authorizer.IsSecondFactorEnabled():",
+         "level == authentication.OneFactor && !ctx.Providers.Authorizer.IsSecondFactorEnabled() && "
+         "!asksForCode(ctx, userSession.Username):")
+    edit(root, f"{handlers}/handler_configuration.go",
+         "\t\tbody.AvailableMethods = ctx.AvailableSecondFactorMethods()\n\t}\n",
+         "\t\tbody.AvailableMethods = ctx.AvailableSecondFactorMethods()\n"
+         "\t} else if s, err := ctx.GetSession(); err == nil && asksForCode(ctx, s.Username) {\n"
+         "\t\tbody.AvailableMethods = append(body.AvailableMethods, model.SecondFactorMethodTOTP)\n\t}\n")
+    edit(root, f"{handlers}/handler_configuration.go", '\t"github.com/authelia/authelia/v4/internal/middlewares"\n',
+         '\t"github.com/authelia/authelia/v4/internal/middlewares"\n\t"github.com/authelia/authelia/v4/internal/model"\n')
+    # Wrong codes: Authelia limits an address, not how often one person's codes are guessed.
+    edit(root, f"{handlers}/handler_sign_totp.go",
+         "\tif valid, step, err = ctx.Providers.TOTP.Validate(ctx, bodyJSON.Token, config); err != nil {\n",
+         "\tif tooManyCodes(ctx, userSession.Username) {\n\t\treturn\n\t}\n\n"
+         "\tif valid, step, err = ctx.Providers.TOTP.Validate(ctx, bodyJSON.Token, config); err != nil {\n")
+    edit(root, f"{handlers}/handler_sign_totp.go",
+         "\tdoMarkAuthenticationAttempt(ctx, true, regulation.NewBan(regulation.BanTypeNone, userSession.Username, nil), regulation.AuthTypeTOTP, nil)\n",
+         "\tcodes.right(userSession.Username)\n\tdoMarkAuthenticationAttempt(ctx, true, regulation.NewBan(regulation.BanTypeNone, userSession.Username, nil), regulation.AuthTypeTOTP, nil)\n")
+    # The hub's page sets it up, so the hub asks here, and nobody adds or removes a second factor any other way.
+    server = "internal/server/handlers.go"
+    sub(root, server, r'\t\tr\.DELETE\("/api/secondfactor/totp", middlewareElevated1FA[^\n]*\n\n'
+                      r'(?:\t\tr\.[A-Z]+\("/api/secondfactor/totp/register", middlewareElevated1FA[^\n]*\n){4}', "")
+    sub(root, server, r'\n(?:\t\tr\.[A-Z]+\("/api/secondfactor/webauthn/credential/register", middlewareElevated1FA[^\n]*\n){3}\n'
+                      r'(?:\t\tr\.[A-Z]+\("/api/secondfactor/webauthn/credential/\{credentialID\}", middlewareElevated1FA[^\n]*\n){2}', "")
+    edit(root, server, '\tr.POST("/api/openprinthq/computer/session", middlewareAPI(handlers.ComputerSessionPOST))\n',
+         '\tr.POST("/api/openprinthq/computer/session", middlewareAPI(handlers.ComputerSessionPOST))\n'
+         '\tr.POST("/api/openprinthq/two-factor/people", middlewareAPI(handlers.TwoFactorPeoplePOST))\n'
+         '\tr.POST("/api/openprinthq/two-factor/start", middlewareAPI(handlers.TwoFactorStartPOST))\n'
+         '\tr.POST("/api/openprinthq/two-factor/confirm", middlewareAPI(handlers.TwoFactorConfirmPOST))\n'
+         '\tr.POST("/api/openprinthq/two-factor/off", middlewareAPI(handlers.TwoFactorOffPOST))\n')
+    edit(root, f"{SRC}/views/Settings/SettingsRouter.tsx",
+         'import TwoFactorAuthenticationView from "@views/Settings/TwoFactorAuthentication/TwoFactorAuthenticationView";\n', "")
+    routes = 'import { IndexRoute, SecuritySubRoute, SettingsTwoFactorAuthenticationSubRoute } from "@constants/Routes";\n'
+    edit(root, f"{SRC}/views/Settings/SettingsRouter.tsx", routes,
+         'import TwoFactorAuthenticationView from "@components/AhiTwoFactor";\n' + routes)
+    # The page that asks for the code.
+    rel = f"{SRC}/views/LoginPortal/LoginPortal.tsx"
+    edit(root, rel, 'const SecondFactorForm = lazy(() => import("@views/LoginPortal/SecondFactor/SecondFactorForm"));\n',
+         'const SecondFactorForm = lazy(() => import("@views/LoginPortal/SecondFactor/SecondFactorForm"));\n'
+         'const AhiCode = lazy(() => import("@components/AhiCode"));\n')
+    edit(root, rel, "                    state && userInfo && configuration ? (\n                        <SecondFactorForm\n",
+         "                    userInfo?.has_totp ? (\n                        <AhiCode userInfo={userInfo} onLookAgain={fetchState} "
+         "onSignedIn={handleAuthSuccess} />\n                    ) : state && userInfo && configuration ? (\n"
+         "                        <SecondFactorForm\n")
+    # With both factors done there is nothing left to type: back to the page, as after the password without a code.
+    edit(root, rel, "            const back = configuration.available_methods.size === 0 ? wayBack(state!.default_redirection_url) : null;\n",
+         "            const done =\n                configuration.available_methods.size === 0 ||\n"
+         "                state!.authentication_level === AuthenticationLevel.TwoFactor;\n"
+         "            const back = done ? wayBack(state!.default_redirection_url) : null;\n")
+    edit(root, rel, "            } else if (configuration.available_methods.size === 0) {\n", "            } else if (done) {\n")
+
+
 def words(root: Path) -> None:
     for namespace, changes in WORDS.items():
         rel = f"internal/server/locales/en/{namespace}.json"
@@ -424,6 +521,7 @@ def convert(root: Path, ui: Path) -> None:
     back_to_the_page(root)
     denied_page(root)
     one_session(root)
+    two_factor(root)
     words(root)
     check_copy(root)
 

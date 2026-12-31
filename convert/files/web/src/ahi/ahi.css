@@ -240,8 +240,35 @@ pre,
 .font-mono {
     font-family: var(--ah-font-mono);
 }
-#sign-in-button {
+#sign-in-button,
+#code-button {
     height: 38px;
+}
+
+/* The code of two-factor sign-in */
+[data-slot="floating-input"].ahi-code {
+    height: 44px;
+    text-align: center;
+    font-size: 20px;
+    letter-spacing: 0.3em;
+}
+.ahi-error {
+    margin: 0;
+    font-size: 13px;
+    color: var(--ah-chip-bad-text);
+}
+.ahi-help .ahi-link {
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: var(--ah-link);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+}
+.ahi-help a {
+    text-decoration: underline;
 }
 
 /* The toggle for staying signed in */
